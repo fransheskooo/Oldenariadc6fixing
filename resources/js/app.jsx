@@ -8,9 +8,15 @@ const appName = import.meta.env.VITE_APP_NAME || 'CaseCraft';
 
 createInertiaApp({
     title: (title) => `${title} - ${appName}`,
-    resolve: (name) => {
+    resolve: async (name) => {
         const pages = import.meta.glob('./Pages/**/*.jsx');
-        return pages[`./Pages/${name}.jsx`]();
+        const page = pages[`./Pages/${name}.jsx`];
+
+        if (!page) {
+            throw new Error(`Page not found: ${name}.jsx`);
+        }
+
+        return await page();
     },
     setup({ el, App, props }) {
         createRoot(el).render(<App {...props} />);

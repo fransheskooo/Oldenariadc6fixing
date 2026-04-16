@@ -13,7 +13,7 @@ export default function Register() {
 
     const submit = (e) => {
         e.preventDefault();
-        post(route('register'), {
+        post('/register', {
             onFinish: () => reset('password', 'password_confirmation'),
         });
     };
@@ -119,7 +119,7 @@ export default function Register() {
                         <div className="mt-6 text-center">
                             <p className="text-gray-600">
                                 Already have an account? 
-                                <Link href={route('login')} className="text-blue-600 font-medium hover:text-blue-700 ml-1">
+                                <Link href="/login" className="text-blue-600 font-medium hover:text-blue-700 ml-1">
                                     Sign in
                                 </Link>
                             </p>
