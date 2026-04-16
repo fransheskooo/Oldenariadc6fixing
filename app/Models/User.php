@@ -77,7 +77,10 @@ class User extends Authenticatable
 
     public function activeCart()
     {
-        return $this->carts()->where('session_id', session()->getId())->first() ?? 
-               $this->carts()->create(['session_id' => session()->getId()]);
+        return $this->carts()
+            ->firstOrCreate(
+                ['session_id' => session()->getId()],
+                ['user_id' => $this->id]
+            );
     }
 }

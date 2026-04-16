@@ -2,24 +2,21 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
 use App\Models\Address;
-use Illuminate\Http\Request;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 
 class AuthController extends Controller
 {
-    /**
-     * Register a new user.
-     */
     public function register(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users',
+            'email' => 'required|string|email|max:255|unique:users,email',
             'password' => 'required|string|min:8|confirmed',
             'phone' => 'nullable|string|max:20',
             'address' => 'nullable|string|max:500',
@@ -28,7 +25,7 @@ class AuthController extends Controller
         if ($validator->fails()) {
             return response()->json([
                 'message' => 'Validation failed',
-                'errors' => $validator->errors()
+                'errors' => $validator->errors(),
             ], 422);
         }
 
@@ -41,18 +38,15 @@ class AuthController extends Controller
             'role' => 'customer',
         ]);
 
-        $token = $user->createToken('auth_token')->plainTextToken;
+        Auth::login($user);
+        $request->session()->regenerate();
 
         return response()->json([
             'message' => 'User registered successfully',
             'user' => $user,
-            'token' => $token,
         ], 201);
     }
 
-    /**
-     * Login user and create token.
-     */
     public function login(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
@@ -64,53 +58,44 @@ class AuthController extends Controller
         if ($validator->fails()) {
             return response()->json([
                 'message' => 'Validation failed',
-                'errors' => $validator->errors()
+                'errors' => $validator->errors(),
             ], 422);
         }
 
-        if (!Auth::attempt($request->only('email', 'password'), $request->remember ?? false)) {
+        if (!Auth::attempt($request->only('email', 'password'), (bool) $request->input('remember'))) {
             return response()->json([
-                'message' => 'Invalid credentials'
+                'message' => 'Invalid credentials',
             ], 401);
         }
 
-        $user = Auth::user();
-        $token = $user->createToken('auth_token')->plainTextToken;
+        $request->session()->regenerate();
 
         return response()->json([
             'message' => 'Login successful',
-            'user' => $user,
-            'token' => $token,
+            'user' => Auth::user(),
         ]);
     }
 
-    /**
-     * Logout user (revoke token).
-     */
-    public function logout(): JsonResponse
+    public function logout(Request $request): JsonResponse
     {
-        Auth::user()->tokens()->delete();
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
 
         return response()->json([
-            'message' => 'Logout successful'
+            'message' => 'Logout successful',
         ]);
     }
 
-    /**
-     * Get authenticated user profile.
-     */
     public function profile(): JsonResponse
     {
         $user = Auth::user();
-        
+
         return response()->json([
             'user' => $user->load(['addresses', 'orders']),
         ]);
     }
 
-    /**
-     * Update user profile.
-     */
     public function updateProfile(Request $request): JsonResponse
     {
         $user = Auth::user();
@@ -124,7 +109,7 @@ class AuthController extends Controller
         if ($validator->fails()) {
             return response()->json([
                 'message' => 'Validation failed',
-                'errors' => $validator->errors()
+                'errors' => $validator->errors(),
             ], 422);
         }
 
@@ -132,13 +117,10 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => 'Profile updated successfully',
-            'user' => $user,
+            'user' => $user->fresh(),
         ]);
     }
 
-    /**
-     * Change password.
-     */
     public function changePassword(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
@@ -149,7 +131,7 @@ class AuthController extends Controller
         if ($validator->fails()) {
             return response()->json([
                 'message' => 'Validation failed',
-                'errors' => $validator->errors()
+                'errors' => $validator->errors(),
             ], 422);
         }
 
@@ -157,22 +139,19 @@ class AuthController extends Controller
 
         if (!Hash::check($request->current_password, $user->password)) {
             return response()->json([
-                'message' => 'Current password is incorrect'
+                'message' => 'Current password is incorrect',
             ], 400);
         }
 
         $user->update([
-            'password' => Hash::make($request->password)
+            'password' => Hash::make($request->password),
         ]);
 
         return response()->json([
-            'message' => 'Password changed successfully'
+            'message' => 'Password changed successfully',
         ]);
     }
 
-    /**
-     * Add user address.
-     */
     public function addAddress(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
@@ -193,7 +172,7 @@ class AuthController extends Controller
         if ($validator->fails()) {
             return response()->json([
                 'message' => 'Validation failed',
-                'errors' => $validator->errors()
+                'errors' => $validator->errors(),
             ], 422);
         }
 
@@ -205,12 +184,8 @@ class AuthController extends Controller
         ], 201);
     }
 
-    /**
-     * Update user address.
-     */
     public function updateAddress(Request $request, Address $address): JsonResponse
     {
-        // Ensure user owns this address
         if ($address->user_id !== Auth::id()) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
@@ -233,7 +208,7 @@ class AuthController extends Controller
         if ($validator->fails()) {
             return response()->json([
                 'message' => 'Validation failed',
-                'errors' => $validator->errors()
+                'errors' => $validator->errors(),
             ], 422);
         }
 
@@ -245,12 +220,8 @@ class AuthController extends Controller
         ]);
     }
 
-    /**
-     * Delete user address.
-     */
     public function deleteAddress(Address $address): JsonResponse
     {
-        // Ensure user owns this address
         if ($address->user_id !== Auth::id()) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
@@ -258,23 +229,16 @@ class AuthController extends Controller
         $address->delete();
 
         return response()->json([
-            'message' => 'Address deleted successfully'
+            'message' => 'Address deleted successfully',
         ]);
     }
 
-    /**
-     * Check if user is authenticated.
-     */
     public function check(): JsonResponse
     {
         $user = Auth::user();
 
-        if (!$user) {
-            return response()->json(['authenticated' => false]);
-        }
-
         return response()->json([
-            'authenticated' => true,
+            'authenticated' => (bool) $user,
             'user' => $user,
         ]);
     }

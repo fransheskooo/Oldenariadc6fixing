@@ -6,35 +6,19 @@ use App\Models\Cart;
 use App\Models\CartItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
-use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class CartController extends Controller
 {
-    public function __construct()
+    public function index(): JsonResponse
     {
-        $this->middleware('auth:sanctum')->except(['index']);
+        $cart = $this->getOrCreateCart()->load('items.product.images', 'items.product.category', 'items.productVariant');
+
+        return response()->json($this->cartPayload($cart));
     }
 
-    /**
-     * Display the current user's cart.
-     */
-    public function index(Request $request): JsonResponse
-    {
-        $cart = $this->getOrCreateCart();
-        
-        return response()->json([
-            'cart' => $cart->load('items.product', 'items.productVariant'),
-            'total_items' => $cart->total_items,
-            'total_amount' => $cart->total_amount,
-            'formatted_total' => $cart->formatted_total,
-        ]);
-    }
-
-    /**
-     * Add item to cart.
-     */
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -44,26 +28,25 @@ class CartController extends Controller
         ]);
 
         $product = Product::findOrFail($validated['product_id']);
-        
-        // Check if product is in stock
+
         if (!$product->isInStock()) {
             return response()->json([
-                'message' => 'Product is out of stock'
+                'message' => 'Product is out of stock',
             ], 400);
         }
 
-        // Check variant stock if specified
-        if ($validated['product_variant_id']) {
+        if (!empty($validated['product_variant_id'])) {
             $variant = ProductVariant::findOrFail($validated['product_variant_id']);
+
             if (!$variant->isInStock()) {
                 return response()->json([
-                    'message' => 'Product variant is out of stock'
+                    'message' => 'Product variant is out of stock',
                 ], 400);
             }
         }
 
         $cart = $this->getOrCreateCart();
-        $cartItem = $cart->addItem(
+        $cart->addItem(
             $validated['product_id'],
             $validated['quantity'],
             $validated['product_variant_id'] ?? null
@@ -71,72 +54,54 @@ class CartController extends Controller
 
         return response()->json([
             'message' => 'Item added to cart',
-            'cart_item' => $cartItem->load(['product', 'productVariant']),
-            'total_items' => $cart->total_items,
-            'total_amount' => $cart->total_amount,
-        ]);
+            'cart' => $this->cartPayload($cart->fresh()->load('items.product.images', 'items.product.category', 'items.productVariant')),
+        ], 201);
     }
 
-    /**
-     * Update cart item quantity.
-     */
     public function update(Request $request, CartItem $cartItem): JsonResponse
     {
-        // Ensure user owns this cart item
-        $this->authorize('update', $cartItem);
+        $cart = $this->getOrCreateCart();
+
+        if ($cartItem->cart_id !== $cart->id) {
+            return response()->json(['message' => 'Cart item not found'], 404);
+        }
 
         $validated = $request->validate([
             'quantity' => 'required|integer|min:1',
         ]);
 
-        $cart = $cartItem->cart;
-        
-        // Check stock availability
-        if ($cartItem->productVariant) {
-            if ($validated['quantity'] > $cartItem->productVariant->stock_quantity) {
-                return response()->json([
-                    'message' => 'Requested quantity exceeds available stock'
-                ], 400);
-            }
-        } else {
-            if ($validated['quantity'] > $cartItem->product->stock_quantity) {
-                return response()->json([
-                    'message' => 'Requested quantity exceeds available stock'
-                ], 400);
-            }
+        $availableStock = $cartItem->productVariant?->stock_quantity ?? $cartItem->product?->stock_quantity ?? 0;
+
+        if ($validated['quantity'] > $availableStock) {
+            return response()->json([
+                'message' => 'Requested quantity exceeds available stock',
+            ], 400);
         }
 
-        $cartItem = $cart->updateItemQuantity($cartItem->id, $validated['quantity']);
+        $cart->updateItemQuantity($cartItem->id, $validated['quantity']);
 
         return response()->json([
             'message' => 'Cart item updated',
-            'cart_item' => $cartItem->load(['product', 'productVariant']),
-            'total_items' => $cart->total_items,
-            'total_amount' => $cart->total_amount,
+            'cart' => $this->cartPayload($cart->fresh()->load('items.product.images', 'items.product.category', 'items.productVariant')),
         ]);
     }
 
-    /**
-     * Remove item from cart.
-     */
     public function destroy(CartItem $cartItem): JsonResponse
     {
-        // Ensure user owns this cart item
-        $this->authorize('delete', $cartItem);
+        $cart = $this->getOrCreateCart();
 
-        $cart = $cartItem->cart;
+        if ($cartItem->cart_id !== $cart->id) {
+            return response()->json(['message' => 'Cart item not found'], 404);
+        }
+
         $cartItem->delete();
 
         return response()->json([
             'message' => 'Item removed from cart',
-            'total_items' => $cart->total_items,
-            'total_amount' => $cart->total_amount,
+            'cart' => $this->cartPayload($cart->fresh()->load('items.product.images', 'items.product.category', 'items.productVariant')),
         ]);
     }
 
-    /**
-     * Clear entire cart.
-     */
     public function clear(): JsonResponse
     {
         $cart = $this->getOrCreateCart();
@@ -144,87 +109,79 @@ class CartController extends Controller
 
         return response()->json([
             'message' => 'Cart cleared',
-            'total_items' => 0,
-            'total_amount' => 0,
+            'cart' => $this->cartPayload($cart->fresh()->load('items.product.images', 'items.product.category', 'items.productVariant')),
         ]);
     }
 
-    /**
-     * Get cart summary for header display.
-     */
     public function summary(): JsonResponse
     {
         $cart = $this->getOrCreateCart();
 
         return response()->json([
-            'total_items' => $cart->total_items,
-            'total_amount' => $cart->total_amount,
+            'total_items' => (int) $cart->total_items,
+            'total_amount' => (float) $cart->total_amount,
             'formatted_total' => $cart->formatted_total,
         ]);
     }
 
-    /**
-     * Get or create cart for current user/guest.
-     */
-    private function getOrCreateCart(): Cart
-    {
-        if (Auth::check()) {
-            return Auth::user()->activeCart();
-        }
-
-        // Guest cart - use session
-        $sessionId = session()->getId();
-        $cart = Cart::where('session_id', $sessionId)->first();
-
-        if (!$cart) {
-            $cart = Cart::create(['session_id' => $sessionId]);
-        }
-
-        return $cart;
-    }
-
-    /**
-     * Merge guest cart with user cart after login.
-     */
     public function merge(): JsonResponse
     {
         if (!Auth::check()) {
             return response()->json(['message' => 'Unauthorized'], 401);
         }
 
-        $user = Auth::user();
-        $guestCart = Cart::where('session_id', session()->get('guest_session_id'))->first();
-
-        if ($guestCart && $guestCart->cartItems->isNotEmpty()) {
-            $userCart = $user->activeCart();
-
-            foreach ($guestCart->cartItems as $guestItem) {
-                // Check if item already exists in user cart
-                $existingItem = $userCart->cartItems()
-                    ->where('product_id', $guestItem->product_id)
-                    ->where('product_variant_id', $guestItem->product_variant_id)
-                    ->first();
-
-                if ($existingItem) {
-                    $existingItem->quantity += $guestItem->quantity;
-                    $existingItem->save();
-                } else {
-                    $userCart->cartItems()->create([
-                        'product_id' => $guestItem->product_id,
-                        'product_variant_id' => $guestItem->product_variant_id,
-                        'quantity' => $guestItem->quantity,
-                        'price' => $guestItem->price,
-                    ]);
-                }
-            }
-
-            // Delete guest cart
-            $guestCart->delete();
-        }
+        $userCart = Auth::user()->activeCart()->load('items.product.images', 'items.product.category', 'items.productVariant');
 
         return response()->json([
             'message' => 'Cart merged successfully',
-            'cart' => $user->activeCart()->load('items.product', 'items.productVariant'),
+            'cart' => $this->cartPayload($userCart),
         ]);
+    }
+
+    public function getOrCreateCart(): Cart
+    {
+        if (Auth::check()) {
+            return Auth::user()->activeCart();
+        }
+
+        return Cart::firstOrCreate([
+            'session_id' => session()->getId(),
+        ]);
+    }
+
+    private function cartPayload(Cart $cart): array
+    {
+        $items = $cart->items->map(fn ($item) => [
+            'id' => $item->id,
+            'quantity' => $item->quantity,
+            'subtotal' => (float) $item->subtotal,
+            'formatted_subtotal' => $item->formatted_subtotal,
+            'product' => [
+                'id' => $item->product?->id,
+                'name' => $item->product_name,
+                'price' => (float) $item->price,
+                'formatted_price' => $item->formatted_price,
+                'image' => $item->product?->images->first()?->image_path
+                    ? asset('storage/'.$item->product->images->first()->image_path)
+                    : 'https://placehold.co/600x600/e5e7eb/6b7280?text=CaseCraft',
+                'category' => $item->product?->category?->name,
+            ],
+        ])->values();
+
+        $subtotal = (float) $cart->total_amount;
+        $shipping = $subtotal > 0 ? 50.0 : 0.0;
+        $tax = round($subtotal * 0.12, 2);
+
+        return [
+            'id' => $cart->id,
+            'items' => $items,
+            'summary' => [
+                'total_items' => (int) $cart->total_items,
+                'subtotal' => $subtotal,
+                'shipping' => $shipping,
+                'tax' => $tax,
+                'total' => round($subtotal + $shipping + $tax, 2),
+            ],
+        ];
     }
 }

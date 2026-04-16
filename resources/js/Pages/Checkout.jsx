@@ -1,199 +1,144 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import { 
-    CreditCardIcon,
-    ShoppingCartIcon,
-    ArrowLeftIcon,
-    CheckCircleIcon
-} from '@heroicons/react/24/outline';
+import { ArrowLeftIcon, CheckCircleIcon, ShoppingCartIcon } from '@heroicons/react/24/outline';
 
-export default function Checkout() {
-    const [cartItems, setCartItems] = useState([]);
-    const [loading, setLoading] = useState(true);
+const formatCurrency = (value) =>
+    new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value);
+
+export default function Checkout({ cart, authUser }) {
     const [processing, setProcessing] = useState(false);
     const [errors, setErrors] = useState({});
     const [step, setStep] = useState(1);
-    
     const [formData, setFormData] = useState({
-        // Shipping Information
-        first_name: '',
-        last_name: '',
-        email: '',
-        phone: '',
-        address: '',
+        first_name: authUser?.name?.split(' ')[0] || '',
+        last_name: authUser?.name?.split(' ').slice(1).join(' ') || '',
+        email: authUser?.email || '',
+        phone: authUser?.phone || '',
+        address: authUser?.address || '',
         city: '',
         province: '',
         postal_code: '',
         country: 'Philippines',
-        
-        // Payment Information
-        payment_method: 'cod', // cod, gcash, credit_card
+        payment_method: 'cod',
         card_number: '',
         card_expiry: '',
         card_cvv: '',
         card_name: '',
-        
-        // Order Notes
         order_notes: '',
-        
-        // Terms
-        terms_accepted: false
+        terms_accepted: false,
     });
 
-    const mockCartItems = [
-        {
-            id: 1,
-            product: {
-                id: 1,
-                name: 'Clear Case - Crystal Shield',
-                price: 699,
-                image: '/images/clear-case.jpg'
-            },
-            quantity: 2,
-            subtotal: 1398
-        },
-        {
-            id: 2,
-            product: {
-                id: 2,
-                name: 'Rugged Case - Titan Grip',
-                price: 1099,
-                image: '/images/rugged-case.jpg'
-            },
-            quantity: 1,
-            subtotal: 1099
-        }
-    ];
+    const items = cart?.items ?? [];
+    const summary = cart?.summary ?? { subtotal: 0, shipping: 0, tax: 0, total: 0 };
+    const emptyCart = useMemo(() => items.length === 0, [items.length]);
 
-    useEffect(() => {
-        // Fetch cart items
-        fetch('/api/cart')
-            .then(res => res.json())
-            .then(data => {
-                setCartItems(data.items || mockCartItems);
-                setLoading(false);
-            })
-            .catch(error => {
-                console.error('Error fetching cart:', error);
-                setCartItems(mockCartItems);
-                setLoading(false);
-            });
-    }, []);
+    const handleInputChange = (event) => {
+        const { name, value, type, checked } = event.target;
 
-    const subtotal = cartItems.reduce((sum, item) => sum + item.subtotal, 0);
-    const shipping = subtotal > 0 ? 50 : 0;
-    const tax = subtotal * 0.12; // 12% VAT
-    const total = subtotal + shipping + tax;
-
-    const handleInputChange = (e) => {
-        const { name, value, type, checked } = e.target;
-        setFormData(prev => ({
-            ...prev,
-            [name]: type === 'checkbox' ? checked : value
+        setFormData((previous) => ({
+            ...previous,
+            [name]: type === 'checkbox' ? checked : value,
         }));
-        
-        // Clear error for this field when user starts typing
+
         if (errors[name]) {
-            setErrors(prev => ({ ...prev, [name]: '' }));
+            setErrors((previous) => ({ ...previous, [name]: '' }));
         }
     };
 
     const validateStep = (currentStep) => {
-        const newErrors = {};
-        
+        const nextErrors = {};
+
         if (currentStep === 1) {
-            // Validate shipping information
-            if (!formData.first_name.trim()) newErrors.first_name = 'First name is required';
-            if (!formData.last_name.trim()) newErrors.last_name = 'Last name is required';
-            if (!formData.email.trim()) newErrors.email = 'Email is required';
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) newErrors.email = 'Invalid email format';
-            if (!formData.phone.trim()) newErrors.phone = 'Phone number is required';
-            if (!formData.address.trim()) newErrors.address = 'Address is required';
-            if (!formData.city.trim()) newErrors.city = 'City is required';
-            if (!formData.province.trim()) newErrors.province = 'Province is required';
-            if (!formData.postal_code.trim()) newErrors.postal_code = 'Postal code is required';
+            if (!formData.first_name.trim()) nextErrors.first_name = 'First name is required';
+            if (!formData.last_name.trim()) nextErrors.last_name = 'Last name is required';
+            if (!formData.email.trim()) nextErrors.email = 'Email is required';
+            if (!formData.phone.trim()) nextErrors.phone = 'Phone number is required';
+            if (!formData.address.trim()) nextErrors.address = 'Address is required';
+            if (!formData.city.trim()) nextErrors.city = 'City is required';
+            if (!formData.province.trim()) nextErrors.province = 'Province is required';
+            if (!formData.postal_code.trim()) nextErrors.postal_code = 'Postal code is required';
         }
-        
-        if (currentStep === 2) {
-            // Validate payment information
-            if (formData.payment_method === 'credit_card') {
-                if (!formData.card_number.trim()) newErrors.card_number = 'Card number is required';
-                if (!formData.card_expiry.trim()) newErrors.card_expiry = 'Expiry date is required';
-                if (!formData.card_cvv.trim()) newErrors.card_cvv = 'CVV is required';
-                if (!formData.card_name.trim()) newErrors.card_name = 'Name on card is required';
-            }
+
+        if (currentStep === 2 && formData.payment_method === 'credit_card') {
+            if (!formData.card_number.trim()) nextErrors.card_number = 'Card number is required';
+            if (!formData.card_expiry.trim()) nextErrors.card_expiry = 'Expiry date is required';
+            if (!formData.card_cvv.trim()) nextErrors.card_cvv = 'CVV is required';
+            if (!formData.card_name.trim()) nextErrors.card_name = 'Name on card is required';
         }
-        
-        if (currentStep === 3) {
-            // Validate terms
-            if (!formData.terms_accepted) newErrors.terms = 'You must accept the terms and conditions';
+
+        if (currentStep === 3 && !formData.terms_accepted) {
+            nextErrors.terms = 'You must accept the terms and conditions';
         }
-        
-        setErrors(newErrors);
-        return Object.keys(newErrors).length === 0;
+
+        setErrors(nextErrors);
+        return Object.keys(nextErrors).length === 0;
     };
 
-    const nextStep = () => {
-        if (validateStep(step)) {
-            setStep(prev => prev + 1);
+    const submitOrder = async (event) => {
+        event.preventDefault();
+
+        if (!validateStep(step)) {
+            return;
         }
-    };
 
-    const prevStep = () => {
-        setStep(prev => prev - 1);
-    };
-
-    const handleSubmit = (e) => {
-        e.preventDefault();
-        
-        if (!validateStep(step)) return;
-        
         setProcessing(true);
-        
-        // Submit order
-        router.post('/api/orders', {
-            ...formData,
-            cart_items: cartItems,
-            subtotal,
-            shipping,
-            tax,
-            total
-        }, {
-            onSuccess: () => {
+
+        try {
+            const response = await window.axios.post('/api/orders', {
+                shipping_address: {
+                    first_name: formData.first_name,
+                    last_name: formData.last_name,
+                    address_line_1: formData.address,
+                    city: formData.city,
+                    state: formData.province,
+                    postal_code: formData.postal_code,
+                    country: formData.country,
+                    phone: formData.phone,
+                    email: formData.email,
+                },
+                payment_method: formData.payment_method,
+                notes: formData.order_notes,
+            });
+
+            // Store order data in session for confirmation page
+            if (response.data.order) {
+                router.visit('/order-confirmation', {
+                    method: 'post',
+                    data: { order: response.data.order },
+                    preserveState: false,
+                });
+            } else {
                 router.visit('/order-confirmation');
-            },
-            onError: (errors) => {
-                setErrors(errors);
-                setProcessing(false);
-            },
-            onFinish: () => {
-                setProcessing(false);
             }
-        });
+        } catch (error) {
+            console.error('Order submission error:', error);
+            if (error.response?.status === 401) {
+                setErrors({ form: 'Please log in to place an order.' });
+                // Redirect to login after a delay
+                setTimeout(() => {
+                    window.location.href = '/login';
+                }, 2000);
+            } else if (error.response?.status === 422) {
+                setErrors(error.response.data.errors || {});
+            } else if (error.response?.status === 400) {
+                setErrors({ form: error.response.data.message || 'Invalid order data.' });
+            } else {
+                setErrors({ form: error.response?.data?.message || 'Unable to place order right now.' });
+            }
+        } finally {
+            setProcessing(false);
+        }
     };
 
-    if (loading) {
+    if (emptyCart) {
         return (
             <>
-                <Head title="Checkout - CaseCraft" />
-                <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-                    <div className="loading-spinner h-8 w-8"></div>
-                </div>
-            </>
-        );
-    }
-
-    if (cartItems.length === 0) {
-        return (
-            <>
-                <Head title="Checkout - CaseCraft" />
-                <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+                <Head title="Checkout" />
+                <div className="flex min-h-screen items-center justify-center bg-gray-50">
                     <div className="text-center">
-                        <ShoppingCartIcon className="h-24 w-24 text-gray-400 mx-auto mb-4" />
-                        <h2 className="text-2xl font-semibold text-gray-900 mb-2">Your cart is empty</h2>
-                        <Link href="/products" className="btn-primary">
-                            Continue Shopping
-                        </Link>
+                        <ShoppingCartIcon className="mx-auto mb-4 h-24 w-24 text-gray-400" />
+                        <h2 className="mb-2 text-2xl font-semibold text-gray-900">Your cart is empty</h2>
+                        <Link href="/products" className="btn-primary">Continue Shopping</Link>
                     </div>
                 </div>
             </>
@@ -202,424 +147,194 @@ export default function Checkout() {
 
     return (
         <>
-            <Head title="Checkout - CaseCraft" />
-            
+            <Head title="Checkout" />
+
             <div className="min-h-screen bg-gray-50">
-                {/* Navigation */}
-                <nav className="bg-white shadow-sm border-b border-gray-200">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                        <div className="flex justify-between h-16">
-                            <div className="flex items-center">
-                                <Link href="/" className="text-2xl font-bold text-blue-900">
-                                    CaseCraft
-                                </Link>
-                            </div>
-                            <div className="flex items-center space-x-4">
-                                <Link href="/products" className="nav-link">Shop</Link>
-                                <Link href="/cart" className="nav-link">Cart</Link>
-                                <Link href="/profile" className="nav-link">Profile</Link>
-                            </div>
+                <nav className="border-b border-gray-200 bg-white shadow-sm">
+                    <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+                        <Link href="/" className="text-2xl font-bold text-blue-900">CaseCraft</Link>
+                        <div className="flex items-center space-x-4">
+                            <Link href="/products" className="nav-link">Shop</Link>
+                            <Link href="/cart" className="nav-link">Cart</Link>
                         </div>
                     </div>
                 </nav>
 
-                {/* Main Content */}
-                <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-                    <div className="px-4 py-6 sm:px-0 sm:py-0">
-                        {/* Header */}
-                        <div className="flex items-center mb-6">
-                            <Link href="/cart" className="mr-4">
-                                <ArrowLeftIcon className="h-5 w-5 text-gray-600" />
-                            </Link>
-                            <h1 className="text-3xl font-bold text-gray-900">Checkout</h1>
-                        </div>
+                <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+                    <div className="mb-6 flex items-center">
+                        <Link href="/cart" className="mr-4">
+                            <ArrowLeftIcon className="h-5 w-5 text-gray-600" />
+                        </Link>
+                        <h1 className="text-3xl font-bold text-gray-900">Checkout</h1>
+                    </div>
 
-                        {/* Progress Steps */}
-                        <div className="mb-8">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center">
-                                    <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                                        step >= 1 ? 'bg-blue-600 text-white' : 'bg-gray-300 text-gray-600'
-                                    }`}>
-                                        {step > 1 ? <CheckCircleIcon className="h-5 w-5" /> : '1'}
-                                    </div>
-                                    <span className={`ml-2 text-sm font-medium ${
-                                        step >= 1 ? 'text-blue-600' : 'text-gray-500'
-                                    }`}>Shipping</span>
-                                </div>
-                                <div className="flex-1 h-1 bg-gray-300 mx-4"></div>
-                                <div className="flex items-center">
-                                    <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                                        step >= 2 ? 'bg-blue-600 text-white' : 'bg-gray-300 text-gray-600'
-                                    }`}>
-                                        {step > 2 ? <CheckCircleIcon className="h-5 w-5" /> : '2'}
-                                    </div>
-                                    <span className={`ml-2 text-sm font-medium ${
-                                        step >= 2 ? 'text-blue-600' : 'text-gray-500'
-                                    }`}>Payment</span>
-                                </div>
-                                <div className="flex-1 h-1 bg-gray-300 mx-4"></div>
-                                <div className="flex items-center">
-                                    <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                                        step >= 3 ? 'bg-blue-600 text-white' : 'bg-gray-300 text-gray-600'
-                                    }`}>
-                                        3
-                                    </div>
-                                    <span className={`ml-2 text-sm font-medium ${
-                                        step >= 3 ? 'text-blue-600' : 'text-gray-500'
-                                    }`}>Review</span>
-                                </div>
-                            </div>
-                        </div>
+                    <div className="mb-8 flex items-center justify-between">
+                        {['Shipping', 'Payment', 'Review'].map((label, index) => {
+                            const stepNumber = index + 1;
 
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                            {/* Checkout Form */}
-                            <div className="lg:col-span-2">
-                                <form onSubmit={handleSubmit}>
-                                    {/* Step 1: Shipping Information */}
-                                    {step === 1 && (
-                                        <div className="bg-white rounded-lg shadow p-6">
-                                            <h2 className="text-xl font-semibold text-gray-900 mb-6">Shipping Information</h2>
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                <div>
-                                                    <label className="block text-sm font-medium text-gray-700 mb-2">First Name *</label>
-                                                    <input
-                                                        type="text"
-                                                        name="first_name"
-                                                        value={formData.first_name}
-                                                        onChange={handleInputChange}
-                                                        className={`input-field ${errors.first_name ? 'border-red-500' : ''}`}
-                                                    />
-                                                    {errors.first_name && <p className="text-red-500 text-sm mt-1">{errors.first_name}</p>}
+                            return (
+                                <React.Fragment key={label}>
+                                    <div className="flex items-center">
+                                        <div className={`flex h-8 w-8 items-center justify-center rounded-full ${step >= stepNumber ? 'bg-blue-600 text-white' : 'bg-gray-300 text-gray-600'}`}>
+                                            {step > stepNumber ? <CheckCircleIcon className="h-5 w-5" /> : stepNumber}
+                                        </div>
+                                        <span className={`ml-2 text-sm font-medium ${step >= stepNumber ? 'text-blue-600' : 'text-gray-500'}`}>{label}</span>
+                                    </div>
+                                    {stepNumber < 3 && <div className="mx-4 h-1 flex-1 bg-gray-300" />}
+                                </React.Fragment>
+                            );
+                        })}
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+                        <div className="lg:col-span-2">
+                            <form onSubmit={submitOrder}>
+                                {step === 1 && (
+                                    <div className="rounded-lg bg-white p-6 shadow">
+                                        <h2 className="mb-6 text-xl font-semibold text-gray-900">Shipping Information</h2>
+                                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                            {[
+                                                ['first_name', 'First Name *'],
+                                                ['last_name', 'Last Name *'],
+                                                ['email', 'Email *', 'email'],
+                                                ['phone', 'Phone *'],
+                                                ['address', 'Address *'],
+                                                ['city', 'City *'],
+                                                ['province', 'Province *'],
+                                                ['postal_code', 'Postal Code *'],
+                                            ].map(([name, label, type = 'text']) => (
+                                                <div key={name} className={name === 'address' || name === 'email' ? 'md:col-span-2' : ''}>
+                                                    <label className="mb-2 block text-sm font-medium text-gray-700">{label}</label>
+                                                    <input type={type} name={name} value={formData[name]} onChange={handleInputChange} className={`input-field ${errors[name] ? 'border-red-500' : ''}`} />
+                                                    {errors[name] && <p className="mt-1 text-sm text-red-500">{errors[name]}</p>}
                                                 </div>
-                                                <div>
-                                                    <label className="block text-sm font-medium text-gray-700 mb-2">Last Name *</label>
-                                                    <input
-                                                        type="text"
-                                                        name="last_name"
-                                                        value={formData.last_name}
-                                                        onChange={handleInputChange}
-                                                        className={`input-field ${errors.last_name ? 'border-red-500' : ''}`}
-                                                    />
-                                                    {errors.last_name && <p className="text-red-500 text-sm mt-1">{errors.last_name}</p>}
-                                                </div>
-                                                <div className="md:col-span-2">
-                                                    <label className="block text-sm font-medium text-gray-700 mb-2">Email *</label>
-                                                    <input
-                                                        type="email"
-                                                        name="email"
-                                                        value={formData.email}
-                                                        onChange={handleInputChange}
-                                                        className={`input-field ${errors.email ? 'border-red-500' : ''}`}
-                                                    />
-                                                    {errors.email && <p className="text-red-500 text-sm mt-1">{errors.email}</p>}
-                                                </div>
-                                                <div className="md:col-span-2">
-                                                    <label className="block text-sm font-medium text-gray-700 mb-2">Phone *</label>
-                                                    <input
-                                                        type="tel"
-                                                        name="phone"
-                                                        value={formData.phone}
-                                                        onChange={handleInputChange}
-                                                        className={`input-field ${errors.phone ? 'border-red-500' : ''}`}
-                                                    />
-                                                    {errors.phone && <p className="text-red-500 text-sm mt-1">{errors.phone}</p>}
-                                                </div>
-                                                <div className="md:col-span-2">
-                                                    <label className="block text-sm font-medium text-gray-700 mb-2">Address *</label>
-                                                    <input
-                                                        type="text"
-                                                        name="address"
-                                                        value={formData.address}
-                                                        onChange={handleInputChange}
-                                                        className={`input-field ${errors.address ? 'border-red-500' : ''}`}
-                                                    />
-                                                    {errors.address && <p className="text-red-500 text-sm mt-1">{errors.address}</p>}
-                                                </div>
-                                                <div>
-                                                    <label className="block text-sm font-medium text-gray-700 mb-2">City *</label>
-                                                    <input
-                                                        type="text"
-                                                        name="city"
-                                                        value={formData.city}
-                                                        onChange={handleInputChange}
-                                                        className={`input-field ${errors.city ? 'border-red-500' : ''}`}
-                                                    />
-                                                    {errors.city && <p className="text-red-500 text-sm mt-1">{errors.city}</p>}
-                                                </div>
-                                                <div>
-                                                    <label className="block text-sm font-medium text-gray-700 mb-2">Province *</label>
-                                                    <input
-                                                        type="text"
-                                                        name="province"
-                                                        value={formData.province}
-                                                        onChange={handleInputChange}
-                                                        className={`input-field ${errors.province ? 'border-red-500' : ''}`}
-                                                    />
-                                                    {errors.province && <p className="text-red-500 text-sm mt-1">{errors.province}</p>}
-                                                </div>
-                                                <div>
-                                                    <label className="block text-sm font-medium text-gray-700 mb-2">Postal Code *</label>
-                                                    <input
-                                                        type="text"
-                                                        name="postal_code"
-                                                        value={formData.postal_code}
-                                                        onChange={handleInputChange}
-                                                        className={`input-field ${errors.postal_code ? 'border-red-500' : ''}`}
-                                                    />
-                                                    {errors.postal_code && <p className="text-red-500 text-sm mt-1">{errors.postal_code}</p>}
-                                                </div>
-                                                <div>
-                                                    <label className="block text-sm font-medium text-gray-700 mb-2">Country</label>
-                                                    <input
-                                                        type="text"
-                                                        name="country"
-                                                        value={formData.country}
-                                                        onChange={handleInputChange}
-                                                        className="input-field"
-                                                        readOnly
-                                                    />
-                                                </div>
+                                            ))}
+                                            <div>
+                                                <label className="mb-2 block text-sm font-medium text-gray-700">Country</label>
+                                                <input type="text" name="country" value={formData.country} readOnly className="input-field" />
                                             </div>
                                         </div>
-                                    )}
+                                    </div>
+                                )}
 
-                                    {/* Step 2: Payment Information */}
-                                    {step === 2 && (
-                                        <div className="bg-white rounded-lg shadow p-6">
-                                            <h2 className="text-xl font-semibold text-gray-900 mb-6">Payment Information</h2>
-                                            <div className="space-y-4">
-                                                <div>
-                                                    <label className="block text-sm font-medium text-gray-700 mb-2">Payment Method *</label>
-                                                    <div className="space-y-2">
-                                                        <label className="flex items-center">
-                                                            <input
-                                                                type="radio"
-                                                                name="payment_method"
-                                                                value="cod"
-                                                                checked={formData.payment_method === 'cod'}
-                                                                onChange={handleInputChange}
-                                                                className="mr-2"
-                                                            />
-                                                            Cash on Delivery (COD)
-                                                        </label>
-                                                        <label className="flex items-center">
-                                                            <input
-                                                                type="radio"
-                                                                name="payment_method"
-                                                                value="gcash"
-                                                                checked={formData.payment_method === 'gcash'}
-                                                                onChange={handleInputChange}
-                                                                className="mr-2"
-                                                            />
-                                                            GCash
-                                                        </label>
-                                                        <label className="flex items-center">
-                                                            <input
-                                                                type="radio"
-                                                                name="payment_method"
-                                                                value="credit_card"
-                                                                checked={formData.payment_method === 'credit_card'}
-                                                                onChange={handleInputChange}
-                                                                className="mr-2"
-                                                            />
-                                                            Credit Card
-                                                        </label>
-                                                    </div>
-                                                </div>
+                                {step === 2 && (
+                                    <div className="rounded-lg bg-white p-6 shadow">
+                                        <h2 className="mb-6 text-xl font-semibold text-gray-900">Payment Information</h2>
+                                        <div className="space-y-4">
+                                            {[
+                                                ['cod', 'Cash on Delivery (COD)'],
+                                                ['gcash', 'GCash'],
+                                                ['credit_card', 'Credit Card'],
+                                            ].map(([value, label]) => (
+                                                <label key={value} className="flex items-center">
+                                                    <input type="radio" name="payment_method" value={value} checked={formData.payment_method === value} onChange={handleInputChange} className="mr-2" />
+                                                    {label}
+                                                </label>
+                                            ))}
 
-                                                {formData.payment_method === 'credit_card' && (
-                                                    <div className="space-y-4">
-                                                        <div>
-                                                            <label className="block text-sm font-medium text-gray-700 mb-2">Card Number *</label>
-                                                            <input
-                                                                type="text"
-                                                                name="card_number"
-                                                                value={formData.card_number}
-                                                                onChange={handleInputChange}
-                                                                placeholder="1234 5678 9012 3456"
-                                                                className={`input-field ${errors.card_number ? 'border-red-500' : ''}`}
+                                            {formData.payment_method === 'credit_card' && (
+                                                <div className="space-y-4">
+                                                    {[
+                                                        ['card_number', 'Card Number *', 'text', '#### #### #### ####'],
+                                                        ['card_expiry', 'Expiry Date *', 'text', 'MM/YY'],
+                                                        ['card_cvv', 'CVV *', 'text', '###'],
+                                                        ['card_name', 'Name on Card *', 'text'],
+                                                    ].map(([name, label, type = 'text', placeholder]) => (
+                                                        <div key={name}>
+                                                            <label className="mb-2 block text-sm font-medium text-gray-700">{label}</label>
+                                                            <input 
+                                                                type={type} 
+                                                                name={name} 
+                                                                value={formData[name]} 
+                                                                onChange={handleInputChange} 
+                                                                placeholder={placeholder}
+                                                                maxLength={name === 'card_number' ? 19 : name === 'card_expiry' ? 5 : name === 'card_cvv' ? 3 : undefined}
+                                                                className={`input-field ${errors[name] ? 'border-red-500' : ''}`} 
                                                             />
-                                                            {errors.card_number && <p className="text-red-500 text-sm mt-1">{errors.card_number}</p>}
-                                                        </div>
-                                                        <div className="grid grid-cols-2 gap-4">
-                                                            <div>
-                                                                <label className="block text-sm font-medium text-gray-700 mb-2">Expiry Date *</label>
-                                                                <input
-                                                                    type="text"
-                                                                    name="card_expiry"
-                                                                    value={formData.card_expiry}
-                                                                    onChange={handleInputChange}
-                                                                    placeholder="MM/YY"
-                                                                    className={`input-field ${errors.card_expiry ? 'border-red-500' : ''}`}
-                                                                />
-                                                                {errors.card_expiry && <p className="text-red-500 text-sm mt-1">{errors.card_expiry}</p>}
-                                                            </div>
-                                                            <div>
-                                                                <label className="block text-sm font-medium text-gray-700 mb-2">CVV *</label>
-                                                                <input
-                                                                    type="text"
-                                                                    name="card_cvv"
-                                                                    value={formData.card_cvv}
-                                                                    onChange={handleInputChange}
-                                                                    placeholder="123"
-                                                                    className={`input-field ${errors.card_cvv ? 'border-red-500' : ''}`}
-                                                                />
-                                                                {errors.card_cvv && <p className="text-red-500 text-sm mt-1">{errors.card_cvv}</p>}
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <label className="block text-sm font-medium text-gray-700 mb-2">Name on Card *</label>
-                                                            <input
-                                                                type="text"
-                                                                name="card_name"
-                                                                value={formData.card_name}
-                                                                onChange={handleInputChange}
-                                                                className={`input-field ${errors.card_name ? 'border-red-500' : ''}`}
-                                                            />
-                                                            {errors.card_name && <p className="text-red-500 text-sm mt-1">{errors.card_name}</p>}
-                                                        </div>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* Step 3: Review Order */}
-                                    {step === 3 && (
-                                        <div className="space-y-6">
-                                            <div className="bg-white rounded-lg shadow p-6">
-                                                <h2 className="text-xl font-semibold text-gray-900 mb-6">Review Order</h2>
-                                                
-                                                {/* Order Items */}
-                                                <div className="space-y-4 mb-6">
-                                                    {cartItems.map((item) => (
-                                                        <div key={item.id} className="flex items-center space-x-4">
-                                                            <img 
-                                                                src={item.product.image} 
-                                                                alt={item.product.name}
-                                                                className="h-16 w-16 object-cover rounded-lg"
-                                                            />
-                                                            <div className="flex-1">
-                                                                <h3 className="font-medium text-gray-900">{item.product.name}</h3>
-                                                                <p className="text-sm text-gray-500">Qty: {item.quantity} × P{item.product.price}</p>
-                                                            </div>
-                                                            <p className="font-medium text-gray-900">P{item.subtotal}</p>
+                                                            {errors[name] && <p className="mt-1 text-sm text-red-500">{errors[name]}</p>}
                                                         </div>
                                                     ))}
                                                 </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
 
-                                                {/* Shipping Address */}
-                                                <div className="border-t pt-6 mb-6">
-                                                    <h3 className="font-medium text-gray-900 mb-2">Shipping Address</h3>
-                                                    <p className="text-gray-600">
-                                                        {formData.first_name} {formData.last_name}<br />
-                                                        {formData.address}<br />
-                                                        {formData.city}, {formData.province}, {formData.postal_code}<br />
-                                                        {formData.country}<br />
-                                                        {formData.phone}<br />
-                                                        {formData.email}
-                                                    </p>
-                                                </div>
+                                {step === 3 && (
+                                    <div className="space-y-6">
+                                        <div className="rounded-lg bg-white p-6 shadow">
+                                            <h2 className="mb-6 text-xl font-semibold text-gray-900">Review Order</h2>
+                                            <div className="mb-6 space-y-4">
+                                                {items.map((item) => (
+                                                    <div key={item.id} className="flex items-center space-x-4">
+                                                        <img src={item.product.image} alt={item.product.name} className="h-16 w-16 rounded-lg object-cover" />
+                                                        <div className="flex-1">
+                                                            <h3 className="font-medium text-gray-900">{item.product.name}</h3>
+                                                            <p className="text-sm text-gray-500">Qty: {item.quantity} × {formatCurrency(item.product.price)}</p>
+                                                        </div>
+                                                        <p className="font-medium text-gray-900">{formatCurrency(item.subtotal)}</p>
+                                                    </div>
+                                                ))}
+                                            </div>
 
-                                                {/* Payment Method */}
-                                                <div className="border-t pt-6 mb-6">
-                                                    <h3 className="font-medium text-gray-900 mb-2">Payment Method</h3>
-                                                    <p className="text-gray-600 capitalize">
-                                                        {formData.payment_method === 'cod' ? 'Cash on Delivery' : formData.payment_method}
-                                                    </p>
-                                                </div>
+                                            <div className="mb-6 border-t pt-6">
+                                                <h3 className="mb-2 font-medium text-gray-900">Shipping Address</h3>
+                                                <p className="text-gray-600">
+                                                    {formData.first_name} {formData.last_name}<br />
+                                                    {formData.address}<br />
+                                                    {formData.city}, {formData.province}, {formData.postal_code}<br />
+                                                    {formData.country}<br />
+                                                    {formData.phone}<br />
+                                                    {formData.email}
+                                                </p>
+                                            </div>
 
-                                                {/* Order Notes */}
-                                                <div className="border-t pt-6 mb-6">
-                                                    <label className="block text-sm font-medium text-gray-700 mb-2">Order Notes (Optional)</label>
-                                                    <textarea
-                                                        name="order_notes"
-                                                        value={formData.order_notes}
-                                                        onChange={handleInputChange}
-                                                        rows={3}
-                                                        className="input-field"
-                                                        placeholder="Special instructions for delivery..."
-                                                    />
-                                                </div>
+                                            <div className="mb-6 border-t pt-6">
+                                                <label className="mb-2 block text-sm font-medium text-gray-700">Order Notes (Optional)</label>
+                                                <textarea name="order_notes" value={formData.order_notes} onChange={handleInputChange} rows={3} className="input-field" placeholder="Special instructions for delivery..." />
+                                            </div>
 
-                                                {/* Terms and Conditions */}
-                                                <div className="border-t pt-6">
-                                                    <label className="flex items-start">
-                                                        <input
-                                                            type="checkbox"
-                                                            name="terms_accepted"
-                                                            checked={formData.terms_accepted}
-                                                            onChange={handleInputChange}
-                                                            className="mt-1 mr-2"
-                                                        />
-                                                        <span className="text-sm text-gray-600">
-                                                            I agree to the terms and conditions and privacy policy
-                                                        </span>
-                                                    </label>
-                                                    {errors.terms && <p className="text-red-500 text-sm mt-1">{errors.terms}</p>}
-                                                </div>
+                                            <div className="border-t pt-6">
+                                                <label className="flex items-start">
+                                                    <input type="checkbox" name="terms_accepted" checked={formData.terms_accepted} onChange={handleInputChange} className="mr-2 mt-1" />
+                                                    <span className="text-sm text-gray-600">I agree to the terms and conditions and privacy policy.</span>
+                                                </label>
+                                                {errors.terms && <p className="mt-1 text-sm text-red-500">{errors.terms}</p>}
                                             </div>
                                         </div>
+                                    </div>
+                                )}
+
+                                {errors.form && <p className="mt-4 text-sm text-red-500">{errors.form}</p>}
+
+                                <div className="mt-6 flex justify-between">
+                                    {step > 1 && <button type="button" onClick={() => setStep((current) => current - 1)} className="btn-secondary">Previous</button>}
+                                    {step < 3 ? (
+                                        <button type="button" onClick={() => validateStep(step) && setStep((current) => current + 1)} className="btn-primary ml-auto">
+                                            Next
+                                        </button>
+                                    ) : (
+                                        <button type="submit" disabled={processing} className="btn-primary ml-auto">
+                                            {processing ? 'Placing Order...' : 'Place Order'}
+                                        </button>
                                     )}
+                                </div>
+                            </form>
+                        </div>
 
-                                    {/* Navigation Buttons */}
-                                    <div className="flex justify-between mt-6">
-                                        {step > 1 && (
-                                            <button
-                                                type="button"
-                                                onClick={prevStep}
-                                                className="btn-secondary"
-                                            >
-                                                Previous
-                                            </button>
-                                        )}
-                                        {step < 3 ? (
-                                            <button
-                                                type="button"
-                                                onClick={nextStep}
-                                                className="btn-primary ml-auto"
-                                            >
-                                                Next
-                                            </button>
-                                        ) : (
-                                            <button
-                                                type="submit"
-                                                disabled={processing}
-                                                className="btn-primary ml-auto"
-                                            >
-                                                {processing && <span className="loading-spinner mr-2"></span>}
-                                                Place Order
-                                            </button>
-                                        )}
-                                    </div>
-                                </form>
-                            </div>
-
-                            {/* Order Summary */}
-                            <div className="lg:col-span-1">
-                                <div className="bg-white rounded-lg shadow overflow-hidden sticky top-6">
-                                    <div className="px-6 py-4 border-b border-gray-200">
-                                        <h2 className="text-lg font-semibold text-gray-900">Order Summary</h2>
-                                    </div>
-                                    <div className="px-6 py-4 space-y-4">
+                        <div className="lg:col-span-1">
+                            <div className="sticky top-6 overflow-hidden rounded-lg bg-white shadow">
+                                <div className="border-b border-gray-200 px-6 py-4">
+                                    <h2 className="text-lg font-semibold text-gray-900">Order Summary</h2>
+                                </div>
+                                <div className="space-y-4 px-6 py-4">
+                                    <div className="flex justify-between"><span className="text-gray-600">Subtotal</span><span className="font-medium">{formatCurrency(summary.subtotal)}</span></div>
+                                    <div className="flex justify-between"><span className="text-gray-600">Shipping</span><span className="font-medium">{formatCurrency(summary.shipping)}</span></div>
+                                    <div className="flex justify-between"><span className="text-gray-600">Tax (12%)</span><span className="font-medium">{formatCurrency(summary.tax)}</span></div>
+                                    <div className="border-t pt-4">
                                         <div className="flex justify-between">
-                                            <span className="text-gray-600">Subtotal</span>
-                                            <span className="font-medium">P{subtotal}</span>
-                                        </div>
-                                        <div className="flex justify-between">
-                                            <span className="text-gray-600">Shipping</span>
-                                            <span className="font-medium">P{shipping}</span>
-                                        </div>
-                                        <div className="flex justify-between">
-                                            <span className="text-gray-600">Tax (12%)</span>
-                                            <span className="font-medium">P{tax.toFixed(2)}</span>
-                                        </div>
-                                        <div className="border-t pt-4">
-                                            <div className="flex justify-between">
-                                                <span className="text-lg font-semibold text-gray-900">Total</span>
-                                                <span className="text-lg font-semibold text-gray-900">P{total.toFixed(2)}</span>
-                                            </div>
+                                            <span className="text-lg font-semibold text-gray-900">Total</span>
+                                            <span className="text-lg font-semibold text-gray-900">{formatCurrency(summary.total)}</span>
                                         </div>
                                     </div>
                                 </div>

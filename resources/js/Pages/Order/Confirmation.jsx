@@ -2,87 +2,66 @@ import React from 'react';
 import { Head, Link } from '@inertiajs/react';
 import { CheckCircleIcon } from '@heroicons/react/24/outline';
 
-export default function OrderConfirmation() {
-    const mockOrder = {
-        order_number: 'PCS-2026-001284',
+const formatCurrency = (value) =>
+    new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value || 0);
+
+export default function OrderConfirmation({ order }) {
+    const currentOrder = order || {
+        order_number: 'Pending session order',
         status: 'pending',
-        items: 3,
-        total_paid: 2417
+        items: 0,
+        total_paid: 0,
     };
 
     return (
         <>
-            <Head title="Order Confirmation - CaseCraft" />
-            
-            <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-                <div className="max-w-md w-full space-y-8">
+            <Head title="Order Confirmation" />
+
+            <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 sm:px-6 lg:px-8">
+                <div className="w-full max-w-md space-y-8">
                     <div className="text-center">
-                        {/* Success Icon */}
-                        <div className="mx-auto flex items-center justify-center h-20 w-20 rounded-full bg-green-100 mb-6">
+                        <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-green-100">
                             <CheckCircleIcon className="h-12 w-12 text-green-600" />
                         </div>
-                        
-                        {/* Success Message */}
-                        <h1 className="text-3xl font-bold text-gray-900 mb-4">
-                            Thank You for Your Order
-                        </h1>
-                        <p className="text-gray-600 mb-8">
-                            Your phone case order has been successfully placed and is now waiting for processing.
-                        </p>
-                        
-                        {/* Order Details */}
-                        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-8">
-                            <h2 className="text-lg font-semibold text-gray-900 mb-4">Order Details</h2>
-                            
+
+                        <h1 className="mb-4 text-3xl font-bold text-gray-900">Thank You for Your Order</h1>
+                        <p className="mb-8 text-gray-600">Your order has been placed successfully and is waiting for processing.</p>
+
+                        <div className="mb-8 rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
+                            <h2 className="mb-4 text-lg font-semibold text-gray-900">Order Details</h2>
+
                             <div className="space-y-4">
-                                <div className="flex justify-between items-center py-2 border-b">
+                                <div className="flex items-center justify-between border-b py-2">
                                     <span className="text-gray-600">Order Number</span>
-                                    <span className="font-medium text-gray-900">{mockOrder.order_number}</span>
+                                    <span className="font-medium text-gray-900">{currentOrder.order_number}</span>
                                 </div>
-                                
-                                <div className="flex justify-between items-center py-2 border-b">
+                                <div className="flex items-center justify-between border-b py-2">
                                     <span className="text-gray-600">Status</span>
-                                    <span className="badge-warning">Pending</span>
+                                    <span className="badge-warning capitalize">{currentOrder.status}</span>
                                 </div>
-                                
-                                <div className="flex justify-between items-center py-2 border-b">
+                                <div className="flex items-center justify-between border-b py-2">
                                     <span className="text-gray-600">Items</span>
-                                    <span className="font-medium text-gray-900">{mockOrder.items} Products</span>
+                                    <span className="font-medium text-gray-900">{currentOrder.items} products</span>
                                 </div>
-                                
-                                <div className="flex justify-between items-center py-2">
+                                <div className="flex items-center justify-between py-2">
                                     <span className="text-gray-600">Total Paid</span>
-                                    <span className="font-medium text-gray-900">P{mockOrder.total_paid}</span>
+                                    <span className="font-medium text-gray-900">{formatCurrency(currentOrder.total_paid)}</span>
                                 </div>
                             </div>
                         </div>
-                        
-                        {/* Action Buttons */}
-                        <div className="space-y-4">
-                            <Link
-                                href="/"
-                                className="btn-primary w-full"
-                            >
-                                Back to Home
-                            </Link>
-                            
-                            <div className="text-center">
-                                <Link
-                                    href={`/orders/track/${mockOrder.order_number}`}
-                                    className="text-blue-600 hover:text-blue-700 font-medium"
-                                >
-                                    Track Your Order
-                                </Link>
-                            </div>
+
+                        <div className="grid grid-cols-1 gap-3">
+                            <Link href="/" className="btn-outline">Back to Home</Link>
+                            <Link href="/products" className="btn-outline">Continue Shopping</Link>
+                            <Link href={`/orders/track/${currentOrder.order_number}`} className="btn-outline">Track Order</Link>
                         </div>
-                        
-                        {/* Additional Information */}
-                        <div className="mt-8 p-4 bg-blue-50 rounded-lg">
-                            <h3 className="font-medium text-blue-900 mb-2">What's Next?</h3>
-                            <ul className="text-sm text-blue-800 space-y-1">
-                                <li>You'll receive an order confirmation email shortly</li>
-                                <li>We'll process your order within 1-2 business days</li>
-                                <li>You'll receive tracking information once shipped</li>
+
+                        <div className="mt-8 rounded-lg bg-blue-50 p-4 text-left">
+                            <h3 className="mb-2 font-medium text-blue-900">What&apos;s Next?</h3>
+                            <ul className="space-y-1 text-sm text-blue-800">
+                                <li>You will receive an order confirmation update shortly.</li>
+                                <li>We will process your order within 1-2 business days.</li>
+                                <li>You can return to the tracking page at any time.</li>
                             </ul>
                         </div>
                     </div>
